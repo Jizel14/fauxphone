@@ -71,7 +71,7 @@ impl DeviceDriver for LinuxDriver {
         let space = std::fs::create_dir_all(&temp).map_err(DriverError::from).and_then(|()| {
             let mut space = space::Space::create(&temp, &[], RESERVE_MB)?;
             let bad = fauxphone_model::Network::Degraded { delay_ms: 10, jitter_ms: 0, loss_percent: 0.0 };
-            let netem = space.network(&bad, 1);
+            let netem = space.network(&bad, 1, 1);
             Ok(netem)
         });
         let _ = std::fs::remove_dir_all(&temp);

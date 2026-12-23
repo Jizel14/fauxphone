@@ -382,7 +382,7 @@ impl ClockControl for LinuxSession {
 impl NetworkControl for LinuxSession {
     fn set(&mut self, state: &Network) -> Result<()> {
         if *state != self.network {
-            self.space.network(state, self.spec.speed)?;
+            self.space.network(state, self.spec.speed, self.spec.seed)?;
             self.network = state.clone();
         }
         Ok(())

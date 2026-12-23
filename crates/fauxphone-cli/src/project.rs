@@ -36,6 +36,9 @@ pub struct Build {
     pub package: Option<String>,
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// Files other than the ones in `command` whose change means another build.
+    #[serde(default)]
+    pub files: Vec<PathBuf>,
     /// A build with a known bug: `prove` expects the scenario to be red on it.
     #[serde(default)]
     pub bad: bool,
@@ -85,6 +88,7 @@ impl Project {
             package: build.package.clone(),
             env: build.env.clone(),
             input: self.input,
+            files: build.files.clone(),
         }
     }
 

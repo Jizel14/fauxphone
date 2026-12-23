@@ -13,6 +13,7 @@ use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::sync::OnceLock;
 
 const DEVICE_IP: &str = "10.77.0.1";
 pub const SERVICE_IP: &str = "10.77.0.2";
@@ -121,7 +122,7 @@ impl Space {
     }
 
     /// Delays are given in world time and divided by the speed, since packets travel in real time.
-    pub fn network(&mut self, state: &Network, speed: u32) -> Result<()> {
+    pub fn network(&mut self, state: &Network, speed: u32, seed: u64) -> Result<()> {
         if *state == Network::Offline {
             self.offline = true;
             return self.tool(Side::Device, "ip", &["link", "set", "eth0", "down"]);
@@ -143,6 +144,11 @@ impl Space {
             let queue = if netem.is_empty() { "pfifo" } else { "netem" };
             let mut args = vec!["qdisc", "replace", "dev", dev, "root", queue];
             args.extend(netem.iter().map(String::as_str));
+            // The same packets are lost and late in two runs, as far as the program sends the same packets.
+            let seed = seed.to_string();
+            if !netem.is_empty() && netem_takes_a_seed() {
+                args.extend(["seed", &seed]);
+            }
             self.tool(side, "tc", &args)?;
         }
         Ok(())
@@ -193,6 +199,15 @@ impl Drop for Space {
 
 fn lost(what: &str) -> DriverError {
     DriverError::Broken(format!("the {what} of the world disappeared"))
+}
+
+/// `tc` has this option since 2023; the kernel ignores it when it is older.
+fn netem_takes_a_seed() -> bool {
+    static KNOWN: OnceLock<bool> = OnceLock::new();
+    *KNOWN.get_or_init(|| {
+        let out = Command::new("tc").args(["qdisc", "add", "dev", "lo", "root", "netem", "help"]).output();
+        out.is_ok_and(|o| [o.stdout, o.stderr].iter().any(|t| String::from_utf8_lossy(t).contains("seed SEED")))
+    })
 }
 
 pub fn children(pid: u32) -> Vec<u32> {

@@ -16,6 +16,10 @@ pub struct AppSpec {
     pub env: BTreeMap<String, String>,
     #[serde(default)]
     pub input: InputMode,
+    /// Other files that make this build what it is, for example the library that holds the code of a Flutter app. A
+    /// capsule keeps their fingerprints next to the ones of the files in `command`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<PathBuf>,
 }
 
 /// How taps reach the app on a driver that has several ways.

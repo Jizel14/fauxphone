@@ -282,10 +282,16 @@ fn make_capsule(setup: &Setup, lab: &Lab, build: &project::Build, failed: &RunRe
     Ok(())
 }
 
-/// Fingerprints of the files named in the commands. Names that are not files (`sh`, options) are left out.
+/// Fingerprints of the files named in the commands and in `files`. Names that are not files (`sh`, options) are left out.
 fn fingerprints(app: &AppSpec, services: &[ServiceSpec]) -> BTreeMap<String, String> {
-    let words = app.command.iter().chain(services.iter().flat_map(|s| &s.command));
-    words.filter_map(|w| Some((w.clone(), fingerprint(&std::fs::read(w).ok()?)))).collect()
+    let words = app.command.iter().chain(services.iter().flat_map(|s| &s.command)).cloned();
+    let words = words.chain(app.files.iter().map(|f| f.display().to_string()));
+    words
+        .filter_map(|w| {
+            let print = fingerprint(&std::fs::read(&w).ok()?);
+            Some((w, print))
+        })
+        .collect()
 }
 
 fn prove(o: &Options, files: &[&str]) -> Result<Verdict, String> {

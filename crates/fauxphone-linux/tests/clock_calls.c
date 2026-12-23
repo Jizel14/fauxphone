@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <linux/futex.h>
+#include <math.h>
 #include <poll.h>
 #include <pthread.h>
 #include <semaphore.h>
@@ -10,6 +11,7 @@
 #include <string.h>
 #include <sys/epoll.h>
 #include <sys/select.h>
+#include <sys/sem.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
@@ -153,6 +155,30 @@ int main(void) {
     sigemptyset(&sigs);
     sigaddset(&sigs, SIGUSR1);
     CHECK("sigtimedwait", sigtimedwait(&sigs, NULL, &rel), -1);
+
+    /* What is not covered: these wait MISSED seconds of real time, SPEED times longer for the program. If one of them
+     * becomes covered, the test fails so that docs/LINUX.md is corrected. */
+#define MISSED 0.2
+    struct timespec miss = {.tv_nsec = MISSED * 1e9};
+    pthread_mutex_t held = PTHREAD_MUTEX_INITIALIZER;
+    pthread_rwlock_t rw = PTHREAD_RWLOCK_INITIALIZER;
+    pthread_mutex_lock(&held);
+    pthread_rwlock_rdlock(&rw);
+    /* An absolute time on a real clock, since that is what these calls compare with. */
+#define REAL_IN(c)                                                                                                     \
+    (at = (struct timespec){.tv_sec = (time_t)(direct(c) + MISSED), .tv_nsec = (long)(fmod(direct(c) + MISSED, 1) * 1e9)}, \
+     &at)
+    CHECK("missed_pthread_mutex_clocklock", pthread_mutex_clocklock(&held, CLOCK_MONOTONIC, REAL_IN(CLOCK_MONOTONIC)),
+          ETIMEDOUT);
+    CHECK("missed_mtx_timedlock", mtx_timedlock(&mtx, REAL_IN(CLOCK_REALTIME)), thrd_timedout);
+    CHECK("missed_pthread_rwlock_timedwrlock", pthread_rwlock_timedwrlock(&rw, REAL_IN(CLOCK_REALTIME)), ETIMEDOUT);
+    int q = semget(IPC_PRIVATE, 1, 0600);
+    struct sembuf take = {.sem_op = -1};
+    CHECK("missed_semtimedop", semtimedop(q, &take, 1, &miss), -1);
+    semctl(q, 0, IPC_RMID);
+    begin();
+    __asm__ volatile("syscall" : : "a"(SYS_nanosleep), "D"(&miss), "S"(0) : "rcx", "r11", "memory");
+    end("missed_direct_nanosleep", 1);
 
     /* The clocks agree with each other. */
     struct timeval g;

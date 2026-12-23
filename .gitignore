@@ -1,0 +1,4 @@
+/target
+/fauxphone-out
+**/build
+**/.dart_tool

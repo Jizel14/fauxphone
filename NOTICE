@@ -1,0 +1,13 @@
+Fauxphone
+Copyright 2026 The Fauxphone authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The files in examples/courier/linux come from the template of `flutter create`:
+Copyright 2014 The Flutter Authors, BSD 3-Clause License (see examples/courier/linux/LICENSE).
+
+The compiled program contains these Rust libraries and what they depend on, under the MIT License, the Apache
+License 2.0 or a license as permissive: serde, serde_json, toml, libc. `cargo tree` gives the full list.
+
+The programs that Fauxphone starts (util-linux, iproute2, Xvfb, xdotool, ImageMagick) are not part of it: they are the
+ones installed on the computer.

@@ -1,0 +1,17 @@
+name = "time in a Flutter window"
+speed = 20
+start_wall_s = 1893456000
+before = [
+    { at_ms = 0, do = "launch" },
+    { at_ms = 0, do = "wait_for", event = { source = "app", kind = "app_started" }, timeout_ms = 120000 },
+]
+moment_ms = 0
+after = []
+end_ms = 90000
+
+[[rule]]
+name = "the probe ends"
+rule = "eventually_within"
+event = { source = "app", kind = "probe_done" }
+after = { source = "app", kind = "app_started" }
+within_ms = 85000

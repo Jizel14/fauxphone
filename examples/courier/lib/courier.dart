@@ -33,6 +33,8 @@ class Courier {
   int _number = 0;
   final List<int> _queue = [];
   Timer? _ticker, _retry;
+  HttpClient? _client;
+  ConnectionTask<Socket>? _connecting;
   Socket? _socket;
   bool _sending = false;
   int _failures = 0;
@@ -122,11 +124,13 @@ class Courier {
   }
 
   Future<void> _post(String path, int n) async {
-    final client = HttpClient()
-      ..connectionFactory = (uri, _, _) async {
-        final task = await Socket.startConnect(uri.host, uri.port);
-        return ConnectionTask.fromSocket(task.socket.then((s) => _socket = s), task.cancel);
-      };
+    final client = _client = HttpClient();
+    client.connectionFactory = (uri, _, _) async {
+      final task = await Socket.startConnect(uri.host, uri.port);
+      if (_client != client) task.cancel();
+      _connecting = task;
+      return ConnectionTask.fromSocket(task.socket.then((s) => _socket = s), task.cancel);
+    };
     try {
       final request = await client.postUrl(server.resolve(path));
       request.persistentConnection = false;
@@ -136,16 +140,29 @@ class Courier {
       if (response.statusCode != 200) throw HttpException('status ${response.statusCode}');
     } finally {
       client.close(force: true);
-      _socket = null;
+      if (_client == client) _forget();
     }
   }
 
-  /// Gives up an attempt. SO_LINGER 0 drops the bytes that the system still holds: without it, Linux goes on sending
+  void _forget() {
+    _client = null;
+    _connecting = null;
+    _socket = null;
+  }
+
+  /// Gives up an attempt. A connection that is still being made must be cancelled too, or it succeeds when the network
+  /// is back and sends its position then. (This was a real mistake in this demo, found by Fauxphone, not planted.)
+  ///
+  /// SO_LINGER 0 drops the bytes that the system still holds: without it, Linux goes on sending
   /// them after the socket is closed, and a position could arrive after "stop" although the app is right.
   void _abort() {
-    final socket = _socket;
-    _socket = null;
-    if (socket == null) return;
+    final client = _client, connecting = _connecting, socket = _socket;
+    _forget();
+    if (socket == null) {
+      connecting?.cancel();
+      client?.close(force: true);
+      return;
+    }
     const solSocket = 1, soLinger = 13;
     try {
       final onZero = Uint8List.view(Int32List.fromList([1, 0]).buffer);
@@ -154,6 +171,7 @@ class Courier {
       // Already closed.
     }
     socket.destroy();
+    client?.close(force: true);
   }
 
   void _save() {

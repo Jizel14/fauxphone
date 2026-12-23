@@ -1,0 +1,21 @@
+# The same demo with its Flutter window: tool/build.sh window, then fauxphone run scenarios/stop.toml --project window.toml
+driver = "linux"
+memory_mb = 1200
+
+[[build]]
+name = "good"
+command = ["out/window-good/courier"]
+files = ["out/window-good/lib/libapp.so"] # the Dart code
+env = { COURIER_SERVER = "http://server:8080" }
+
+[[build]]
+name = "late-retry"
+bad = true
+command = ["out/window-bad/courier"]
+files = ["out/window-bad/lib/libapp.so"]
+env = { COURIER_SERVER = "http://server:8080" }
+
+[[service]]
+name = "server"
+command = ["out/server"]
+ready_port = 8080

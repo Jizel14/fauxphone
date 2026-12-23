@@ -1,0 +1,8 @@
+# Measures the clock in a Flutter window: tool/build.sh window, then
+# fauxphone run scenarios/clock.toml --project clock.toml --json clock.json
+driver = "linux"
+memory_mb = 1200
+
+[[build]]
+name = "probe"
+command = ["out/window-probe/courier"]

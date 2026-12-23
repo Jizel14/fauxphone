@@ -9,6 +9,7 @@ before = [
     { at_ms = 0, do = "launch" },
     { at_ms = 0, do = "wait_for", event = { source = "app", kind = "app_started" }, timeout_ms = 120000 },
     { at_ms = 1000, do = "tap", target = { id = "start" } },
+    { at_ms = 1000, do = "wait_for", event = { source = "app", kind = "sharing_started" }, timeout_ms = 30000 },
 ]
 after = [{ at_ms = 8000, do = "tap", target = { id = "stop" } }]
 end_ms = 120000

@@ -240,6 +240,7 @@ pub fn perform(session: &mut dyn Session, action: &Action) -> Result<()> {
         Action::Service { name, line } => need(session.services(), Capability::Services)?.send(name, line),
         Action::ServiceStop { name } => need(session.services(), Capability::Services)?.stop(name),
         Action::ServiceStart { name } => need(session.services(), Capability::Services)?.start(name),
-        Action::Mark { .. } => Ok(()),
+        // The engine does these.
+        Action::Mark { .. } | Action::WaitFor { .. } => Ok(()),
     }
 }

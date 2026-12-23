@@ -91,7 +91,7 @@ pub fn minimise(lab: &Lab, failed: &RunResult, budget: usize, confirm: u32) -> O
     let mut runs = short.runs + 1;
     let broken_at = last.borrow().as_ref().and_then(|(_, r)| broken_at(r));
     if let Some(at) = broken_at {
-        let end_ms = (at - Time::from_millis(scenario.moment_ms)).as_millis() + 2000;
+        let end_ms = at.as_millis() + 2000;
         if end_ms < scenario.end_ms {
             runs += 1;
             let earlier = Scenario { end_ms, ..scenario.clone() };
@@ -112,11 +112,14 @@ pub fn minimise(lab: &Lab, failed: &RunResult, budget: usize, confirm: u32) -> O
     Some(Minimal { scenario, result, shrinking })
 }
 
+/// When the rule was broken, from the moment.
 fn broken_at(r: &RunResult) -> Option<Time> {
-    r.outcomes.iter().find_map(|o| match &o.status {
+    let moment = r.events.iter().find(|e| e.source == Event::ENGINE && e.kind == "moment")?.at;
+    let at = r.outcomes.iter().find_map(|o| match &o.status {
         RuleStatus::Broken { event_index: Some(i), .. } => r.events.get(*i).map(|e| e.at),
         _ => None,
-    })
+    });
+    at.map(|t| t - moment)
 }
 
 /// FNV-1a, 64 bits. Enough to notice another build, not a protection against anyone.

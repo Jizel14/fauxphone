@@ -1,0 +1,81 @@
+name = "stop sharing means stop"
+seed = 1
+speed = 20
+start_wall_s = 1893456000 # 1 January 2030
+
+# The moment: the courier has shared for a while and is about to stop.
+moment_ms = 14000
+before = [
+    { at_ms = 0, do = "launch" },
+    { at_ms = 0, do = "wait_for", event = { source = "app", kind = "app_started" }, timeout_ms = 120000 },
+    { at_ms = 1000, do = "tap", target = { id = "start" } },
+]
+after = [{ at_ms = 8000, do = "tap", target = { id = "stop" } }]
+end_ms = 120000
+
+[[rule]]
+name = "no position reaches the server after stop"
+rule = "never_after"
+event = { source = "server", kind = "position_received" }
+after = { source = "app", kind = "sharing_stopped" }
+until = { source = "app", kind = "sharing_started" }
+grace_ms = 2000 # a position may already be on its way
+
+[[rule]]
+name = "the server learns that sharing has stopped"
+rule = "eventually_within"
+event = { source = "server", kind = "stop_received" }
+after = { source = "app", kind = "sharing_stopped" }
+within_ms = 90000
+
+[futures]
+count = 20
+max_faults = 3
+
+[[futures.fault]]
+name = "network cut"
+steps = [
+    { after_ms = [0, 7000], do = "network", state = "offline" },
+    { after_ms = [3000, 25000], do = "network", state = "online" },
+]
+
+[[futures.fault]]
+name = "network silent"
+steps = [
+    { after_ms = [0, 7000], do = "network", state = "blackhole" },
+    { after_ms = [3000, 25000], do = "network", state = "online" },
+]
+
+[[futures.fault]]
+name = "bad network"
+steps = [{ after_ms = [0, 7000], do = "network", state = { degraded = { delay_ms = 400, jitter_ms = 200, loss_percent = 0.0 } } }]
+
+[[futures.fault]]
+name = "slow server"
+steps = [
+    { after_ms = [0, 7000], do = "service", name = "server", line = "slow 15000" },
+    { after_ms = [10000, 25000], do = "service", name = "server", line = "slow 0" },
+]
+
+[[futures.fault]]
+name = "server down"
+steps = [
+    { after_ms = [0, 7000], do = "service_stop", name = "server" },
+    { after_ms = [3000, 25000], do = "service_start", name = "server" },
+]
+
+[[futures.fault]]
+name = "double tap"
+steps = [{ after_ms = [8100, 8600], do = "tap", target = { id = "stop" } }]
+
+[[futures.fault]]
+name = "restart after stop"
+steps = [{ after_ms = [9000, 30000], do = "restart" }]
+
+[[futures.fault]]
+name = "clock one hour forward"
+steps = [{ after_ms = [0, 20000], do = "clock_jump", by_ms = 3600000 }]
+
+[[futures.fault]]
+name = "clock one hour back"
+steps = [{ after_ms = [0, 20000], do = "clock_jump", by_ms = -3600000 }]

@@ -1,0 +1,20 @@
+# How to run the demo without a window. window/fauxphone.toml is the same app with its Flutter window.
+driver = "linux"
+input = "stdin"
+memory_mb = 400
+
+[[build]]
+name = "good"
+command = ["out/courier"]
+env = { COURIER_SERVER = "http://server:8080" }
+
+[[build]]
+name = "late-retry"
+bad = true
+command = ["out/courier-late-retry"]
+env = { COURIER_SERVER = "http://server:8080" }
+
+[[service]]
+name = "server"
+command = ["out/server"]
+ready_port = 8080

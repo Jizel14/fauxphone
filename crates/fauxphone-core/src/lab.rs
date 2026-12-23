@@ -234,8 +234,9 @@ impl Lab<'_> {
             None => {
                 cost.replayed = true;
                 let mut world = self.open(plan.seed)?;
-                self.play(&mut *world.session, Time::ZERO, &self.scenario.before, events, cost)?;
-                self.settle(&mut *world.session, Time::from_millis(self.scenario.moment_ms), events, cost)?;
+                let origin = self.play(&mut *world.session, Time::ZERO, &self.scenario.before, events, cost)?;
+                let moment = origin + Time::from_millis(self.scenario.moment_ms);
+                self.settle(&mut *world.session, moment, events, cost)?;
                 if let Some(m) = world.session.moments() {
                     m.save(MOMENT)?;
                     world.before.clone_from(events);
@@ -248,11 +249,11 @@ impl Lab<'_> {
 
         let start = Instant::now();
         let session = &mut *world.session;
-        // A replay reaches the moment at the asked time; a slow driver may be a little late.
-        let moment = Time::from_millis(self.scenario.moment_ms).max(session.now());
-        events.push(Event::new(session.now(), Event::ENGINE, "moment"));
-        self.play(session, moment, &plan.steps, events, cost)?;
-        self.settle(session, moment + Time::from_millis(self.scenario.end_ms), events, cost)?;
+        let moment = session.now();
+        events.push(Event::new(moment, Event::ENGINE, "moment"));
+        let origin = self.play(session, moment, &plan.steps, events, cost)?;
+        self.settle(session, origin + Time::from_millis(self.scenario.end_ms), events, cost)?;
+        events.push(Event::new(session.now(), Event::ENGINE, "end"));
         let Usage { memory_bytes, disk_bytes } = session.usage()?;
         (cost.memory_bytes, cost.disk_bytes) = (memory_bytes, disk_bytes);
         cost.future = start.elapsed();
@@ -271,20 +272,37 @@ impl Lab<'_> {
         Ok(World { session, before: vec![], can_branch: false, _dir: dir })
     }
 
+    /// Does the steps at their times from `origin`, and returns the origin, which a `WaitFor` moves.
     fn play(
         &self,
         session: &mut dyn Session,
-        origin: Time,
+        mut origin: Time,
         steps: &[Step],
         events: &mut Vec<Event>,
         cost: &mut Cost,
-    ) -> Result<(), DriverError> {
+    ) -> Result<Time, DriverError> {
         for step in steps {
             self.settle(session, origin + Time::from_millis(step.at_ms), events, cost)?;
             events.push(action_event(session.now(), &step.action));
             perform(session, &step.action)?;
+            if let Action::WaitFor { event, timeout_ms } = &step.action {
+                let limit = session.now() + Time::from_millis(*timeout_ms);
+                let mut from = events.len();
+                while !events[from..].iter().any(|e| event.matches(e)) {
+                    if session.now() > limit {
+                        return Err(DriverError::Refused(format!(
+                            "{event} did not come in {timeout_ms} ms of world time"
+                        )));
+                    }
+                    from = events.len();
+                    // Short, because the next step counts from the end of the wait.
+                    session.advance_to(session.now() + Time::from_millis(20))?;
+                    events.extend(session.events()?);
+                }
+                origin = session.now() - Time::from_millis(step.at_ms);
+            }
         }
-        Ok(())
+        Ok(origin)
     }
 
     /// Lets time pass and reads what happened.
@@ -318,7 +336,7 @@ impl Lab<'_> {
             let why = format!("this computer was too slow: a step ran {} of world time late", cost.late);
             return doubtful(plan, events, cost, why);
         }
-        let end = Time::from_millis(self.scenario.moment_ms + self.scenario.end_ms);
+        let end = events.last().map_or(Time::ZERO, |e| e.at);
         let mut outcomes = rules::check(&self.scenario.rules, &events, end);
         outcomes.extend(rules::crash(&events));
         let broken = outcomes.iter().any(|o| matches!(o.status, RuleStatus::Broken { .. }));
@@ -429,6 +447,29 @@ mod tests {
         let result = lab(&driver, &app, &s).run(&plan(&s), &|_| {});
         assert_eq!(result.verdict, Verdict::CouldNotCheck);
         assert_eq!(result.lowest_fidelity.unwrap().1, Fidelity::Approximate);
+    }
+
+    #[test]
+    fn waiting_for_an_event_moves_the_next_steps() {
+        let (app, driver) = (AppSpec::default(), Fake::default());
+        let mut s = scenario();
+        let wait = |kind: &str| Step {
+            at_ms: 100,
+            action: Action::WaitFor {
+                event: serde_json::from_value(serde_json::json!({"kind": kind})).unwrap(),
+                timeout_ms: 5000,
+            },
+        };
+        s.before.push(wait("sent"));
+        let r = lab(&driver, &app, &s).run_one(&plan(&s)[0]);
+        assert_eq!(r.verdict, Verdict::Pass, "{r:#?}");
+        let at = |kind: &str| r.events.iter().find(|e| e.kind == kind).unwrap().at.as_millis();
+        // The first "sent" is at 1000; the moment is 3000 - 100 later.
+        assert!((3900..3960).contains(&at("moment")), "{}", at("moment"));
+        s.before[1] = wait("never");
+        let r = lab(&driver, &app, &s).run_one(&plan(&s)[0]);
+        assert_eq!(r.verdict, Verdict::CouldNotCheck);
+        assert_eq!(r.doubt.unwrap(), "*/never did not come in 5000 ms of world time");
     }
 
     #[test]

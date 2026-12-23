@@ -99,6 +99,10 @@ impl Space {
         let mut c = Command::new("nsenter");
         c.args(["--target", &self.init.to_string(), "--user", "--preserve-credentials", "--pid", "--mount"]);
         let net = if side == Side::Device { self.device } else { self.init };
+        // Entering the mount namespace moves to `/`; go back, since commands are relative to the folder of the project.
+        if let Ok(here) = std::env::current_dir() {
+            c.arg(format!("--wdns={}", here.display()));
+        }
         c.arg(format!("--net=/proc/{net}/ns/net")).arg("--").arg(program);
         c
     }

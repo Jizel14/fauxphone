@@ -1,4 +1,4 @@
-use crate::Capability;
+use crate::{Capability, EventMatch};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -59,6 +59,13 @@ pub enum Action {
     ServiceStart {
         name: String,
     },
+    /// Done by the engine: wait until the app or a service says something. The times of the next steps, of the moment and
+    /// of the end then count from there. A fast clock makes the start of an app look long and irregular; waiting for it
+    /// is what makes the rest repeatable. Too late is `could_not_check`, not a failure: use a rule for a limit.
+    WaitFor {
+        event: EventMatch,
+        timeout_ms: u64,
+    },
     /// Write a named event in the timeline and do nothing else.
     Mark {
         name: String,
@@ -77,7 +84,7 @@ impl Action {
             Action::Battery { .. } | Action::Sleep { .. } => Capability::Power,
             Action::Permission { .. } => Capability::Permissions,
             Action::Service { .. } | Action::ServiceStop { .. } | Action::ServiceStart { .. } => Capability::Services,
-            Action::Mark { .. } => return None,
+            Action::Mark { .. } | Action::WaitFor { .. } => return None,
         })
     }
 }
@@ -131,7 +138,8 @@ pub enum Network {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Step {
     /// World time in milliseconds, from the start of the sequence this step is in. Steps are absolute, not relative
-    /// to the previous one, so that removing one step while shrinking does not move the others.
+    /// to the previous one, so that removing one step while shrinking does not move the others. See also
+    /// [`Action::WaitFor`].
     pub at_ms: u64,
     #[serde(flatten)]
     pub action: Action,

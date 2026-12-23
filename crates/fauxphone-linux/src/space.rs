@@ -97,7 +97,7 @@ impl Space {
     /// A command that will run inside the space.
     pub fn command(&self, side: Side, program: impl AsRef<OsStr>) -> Command {
         let mut c = Command::new("nsenter");
-        c.args(["--target", &self.init.to_string(), "--user", "--pid", "--mount"]);
+        c.args(["--target", &self.init.to_string(), "--user", "--preserve-credentials", "--pid", "--mount"]);
         let net = if side == Side::Device { self.device } else { self.init };
         c.arg(format!("--net=/proc/{net}/ns/net")).arg("--").arg(program);
         c

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/fauxphone-model", "crates/fauxphone-core", "crates/fauxphone-linux"]
+members = ["crates/fauxphone-model", "crates/fauxphone-core", "crates/fauxphone-linux", "crates/fauxphone-cli"]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,6 +15,7 @@ fauxphone-linux = { path = "crates/fauxphone-linux" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 libc = "0.2"
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 
 [workspace.lints.clippy]
 all = "warn"

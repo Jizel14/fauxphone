@@ -281,25 +281,35 @@ impl Lab<'_> {
         events: &mut Vec<Event>,
         cost: &mut Cost,
     ) -> Result<Time, DriverError> {
+        // Events that a wait may use: the ones since the last action. What an action causes may be read before the wait
+        // that follows it begins.
+        let mut from = events.len();
         for step in steps {
-            self.settle(session, origin + Time::from_millis(step.at_ms), events, cost)?;
+            let due = origin + Time::from_millis(step.at_ms);
+            self.settle(session, due, events, cost)?;
+            if !matches!(step.action, Action::WaitFor { .. }) {
+                from = events.len();
+            }
             events.push(action_event(session.now(), &step.action));
             perform(session, &step.action)?;
             if let Action::WaitFor { event, timeout_ms } = &step.action {
                 let limit = session.now() + Time::from_millis(*timeout_ms);
-                let mut from = events.len();
-                while !events[from..].iter().any(|e| event.matches(e)) {
+                let mut unread = from;
+                let at = loop {
+                    if let Some(e) = events[unread..].iter().find(|e| event.matches(e)) {
+                        break e.at;
+                    }
                     if session.now() > limit {
                         return Err(DriverError::Refused(format!(
                             "{event} did not come in {timeout_ms} ms of world time"
                         )));
                     }
-                    from = events.len();
-                    // Short, because the next step counts from the end of the wait.
+                    unread = events.len();
+                    // Short, so that the next step is not late: it counts from the time of the event.
                     session.advance_to(session.now() + Time::from_millis(20))?;
                     events.extend(session.events()?);
-                }
-                origin = session.now() - Time::from_millis(step.at_ms);
+                };
+                origin = at.max(due) - Time::from_millis(step.at_ms);
             }
         }
         Ok(origin)
@@ -466,6 +476,11 @@ mod tests {
         let at = |kind: &str| r.events.iter().find(|e| e.kind == kind).unwrap().at.as_millis();
         // The first "sent" is at 1000; the moment is 3000 - 100 later.
         assert!((3900..3960).contains(&at("moment")), "{}", at("moment"));
+
+        // "sent" was already read when the wait begins, and nothing was done since: the wait ends at once.
+        s.before[1].at_ms = 1500;
+        let r = lab(&driver, &app, &s).run_one(&plan(&s)[0]);
+        assert_eq!(r.events.iter().find(|e| e.kind == "moment").unwrap().at.as_millis(), 3000, "{r:#?}");
         s.before[1] = wait("never");
         let r = lab(&driver, &app, &s).run_one(&plan(&s)[0]);
         assert_eq!(r.verdict, Verdict::CouldNotCheck);

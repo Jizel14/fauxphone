@@ -59,9 +59,10 @@ pub enum Action {
     ServiceStart {
         name: String,
     },
-    /// Done by the engine: wait until the app or a service says something. The times of the next steps, of the moment and
-    /// of the end then count from there. A fast clock makes the start of an app look long and irregular; waiting for it
-    /// is what makes the rest repeatable. Too late is `could_not_check`, not a failure: use a rule for a limit.
+    /// Done by the engine: wait until the app or a service has said something since the last action. The times of the
+    /// next steps, of the moment and of the end then count from there. A fast clock makes the start of an app look long
+    /// and irregular; waiting for it is what makes the rest repeatable. Too late is `could_not_check`, not a failure: use
+    /// a rule for a limit.
     WaitFor {
         event: EventMatch,
         timeout_ms: u64,

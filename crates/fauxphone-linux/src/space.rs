@@ -6,6 +6,7 @@
 //! The first process of the space reads a pipe held by Fauxphone. When Fauxphone ends, even by a crash, the pipe closes,
 //! that process ends, and the kernel kills everything else in the space. Nothing has to be found again and cleaned.
 
+use crate::limits::Limits;
 use fauxphone_core::driver::{DriverError, Result};
 use fauxphone_model::Network;
 use std::ffi::OsStr;
@@ -44,10 +45,11 @@ pub struct Space {
     init: u32,
     device: u32,
     offline: bool,
+    limits: Limits,
 }
 
 impl Space {
-    pub fn create(dir: &Path, service_names: &[&str]) -> Result<Space> {
+    pub fn create(dir: &Path, service_names: &[&str], memory_mb: u64) -> Result<Space> {
         let hosts = dir.join("hosts");
         let names = service_names.join(" ");
         std::fs::write(&hosts, format!("127.0.0.1 localhost\n{DEVICE_IP} device\n{SERVICE_IP} services {names}\n"))?;
@@ -73,7 +75,7 @@ impl Space {
             let _ = outer.wait();
             return Err(DriverError::Refused(format!("cannot make a private network without root: {}", why.trim())));
         };
-        let mut space = Space { init: 0, device: 0, outer, offline: false };
+        let mut space = Space { init: 0, device: 0, outer, offline: false, limits: Limits::new(memory_mb) };
         space.init = *children(space.outer.id()).first().ok_or_else(|| lost("first process"))?;
         let is_device = |p: &u32| inner_pid(*p) == Some(inner_device);
         space.device = children(space.init).into_iter().find(is_device).ok_or_else(|| lost("device process"))?;
@@ -104,6 +106,8 @@ impl Space {
             c.arg(format!("--wdns={}", here.display()));
         }
         c.arg(format!("--net=/proc/{net}/ns/net")).arg("--").arg(program);
+        // Not on `unshare`: the kernel would then count all the programs of the user against the limit.
+        self.limits.apply(&mut c);
         c
     }
 

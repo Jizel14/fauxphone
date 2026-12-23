@@ -26,6 +26,7 @@ fauxphone: try many futures of an app from one moment, and replay a bug
   fauxphone replay CAPSULE            run a failure again
 
 Options
+  --project FILE    use this file instead of the nearest fauxphone.toml above the scenario
   --build NAME      build of the app (default: the first one that is not bad)
   --jobs N          worlds at the same time (default 2)
   --future N        only this future (for repeat: default 0)
@@ -44,6 +45,7 @@ const CONFIRM: u32 = 3;
 #[derive(Default)]
 struct Options {
     words: Vec<String>,
+    project: Option<PathBuf>,
     build: Option<String>,
     jobs: Option<usize>,
     future: Option<u32>,
@@ -72,6 +74,7 @@ fn options(args: impl Iterator<Item = String>) -> Result<Options, String> {
         let mut value = || args.next().ok_or(format!("{a} needs a value"));
         let number = |v: String| v.parse::<u32>().map_err(|_| format!("{v} is not a number"));
         match a.as_str() {
+            "--project" => o.project = Some(here(value()?)?),
             "--build" => o.build = Some(value()?),
             "--jobs" => o.jobs = Some(number(value()?)?.max(1) as usize),
             "--future" => o.future = Some(number(value()?)?),
@@ -139,7 +142,7 @@ struct Setup {
 
 impl Setup {
     fn new(o: &Options, near: &Path) -> Result<Setup, String> {
-        let file = Project::find(near)?;
+        let file = o.project.clone().map_or_else(|| Project::find(near), Ok)?;
         let project = Project::read(&file)?;
         let root = file.parent().unwrap_or(Path::new("/"));
         std::env::set_current_dir(root).map_err(|e| e.to_string())?;

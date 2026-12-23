@@ -44,7 +44,7 @@ impl LinuxSession {
         }
         let clock = Clock::create(&spec.dir, spec.speed, spec.start_wall_s)?;
         let names: Vec<&str> = spec.services.iter().map(|s| s.name.as_str()).collect();
-        let space = Space::create(&spec.dir, &names)?;
+        let space = Space::create(&spec.dir, &names, spec.memory_mb)?;
         let (lines_in, lines) = channel();
         let mut s = LinuxSession {
             app: None,

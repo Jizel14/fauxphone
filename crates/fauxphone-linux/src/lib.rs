@@ -2,6 +2,7 @@
 //! invisible screen when the app has a window. What holds and what does not is in `docs/LINUX.md`.
 
 pub mod clock;
+mod limits;
 mod program;
 mod session;
 mod space;
@@ -68,7 +69,7 @@ impl DeviceDriver for LinuxDriver {
         };
         let temp = std::env::temp_dir().join(format!("fauxphone-doctor-{}", std::process::id()));
         let space = std::fs::create_dir_all(&temp).map_err(DriverError::from).and_then(|()| {
-            let mut space = space::Space::create(&temp, &[])?;
+            let mut space = space::Space::create(&temp, &[], RESERVE_MB)?;
             let bad = fauxphone_model::Network::Degraded { delay_ms: 10, jitter_ms: 0, loss_percent: 0.0 };
             let netem = space.network(&bad, 1);
             Ok(netem)

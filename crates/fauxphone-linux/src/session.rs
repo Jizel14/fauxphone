@@ -32,6 +32,8 @@ pub struct LinuxSession {
     waiting: Vec<Event>,
     /// Elements that the app reported, with their bounds.
     ui: BTreeMap<String, UiNode>,
+    /// The window of this launch was seen on the screen.
+    window_shown: bool,
     attached_before_launch: i64,
     network: Network,
     last_look: Instant,
@@ -57,6 +59,7 @@ impl LinuxSession {
             lines_in,
             waiting: vec![],
             ui: BTreeMap::new(),
+            window_shown: false,
             attached_before_launch: 0,
             network: Network::Online,
             last_look: Instant::now(),
@@ -233,6 +236,22 @@ impl LinuxSession {
         Err(DriverError::Broken(format!("xdotool failed: {}", String::from_utf8_lossy(&out.stderr).trim())))
     }
 
+    /// A program may talk before its window is on the screen (Flutter draws the first picture, then shows it), and a click
+    /// before that is lost without a trace.
+    fn wait_for_window(&mut self) -> Result<()> {
+        let limit = Instant::now() + Duration::from_secs(5);
+        while !self.window_shown {
+            self.window_shown = self.xdotool(&["search", "--onlyvisible", "--class", "."]).is_ok();
+            if !self.window_shown {
+                if Instant::now() > limit {
+                    return Err(DriverError::Broken("the app has no window on the screen".into()));
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        Ok(())
+    }
+
     fn write_action(&mut self, action: &Action) -> Result<()> {
         let line = action.to_string();
         self.app()?.send(&line)
@@ -297,6 +316,7 @@ impl Session for LinuxSession {
         }
         let AppSpec { command, env, .. } = self.spec.app.clone();
         self.attached_before_launch = self.clock.attached();
+        self.window_shown = false;
         let command = self.command(Side::Device, &command, &env)?;
         self.app = Some(Program::start(command, APP, &self.lines_in)?);
         Ok(())
@@ -321,6 +341,7 @@ impl Session for LinuxSession {
         self.collect();
         let place = self.ui_tree()?.find(target);
         let (x, y) = place.ok_or_else(|| DriverError::Broken(format!("{target:?} is not on the screen")))?;
+        self.wait_for_window()?;
         self.xdotool(&["mousemove", &x.to_string(), &y.to_string(), "click", "1"])
     }
 

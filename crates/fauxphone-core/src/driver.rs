@@ -73,7 +73,9 @@ pub trait Session: Send {
     /// Lets the world run until this time. Returns at once when it is already past.
     fn advance_to(&mut self, time: Time) -> Result<()>;
 
-    /// Events seen since the last call, oldest first. The app ending by itself is an event (`exited`), not an error.
+    /// Events seen since the last call, oldest first. Two kinds are fixed: `log` (field `line`), a line of free text,
+    /// and `exited` (fields `expected`: the engine asked for it, `ok`: no error, and `code` or `signal`). An app that
+    /// ends by itself is an event, not an error of the driver.
     fn events(&mut self) -> Result<Vec<Event>>;
 
     fn launch(&mut self) -> Result<()>;
